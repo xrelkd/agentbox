@@ -191,7 +191,7 @@ impl App {
         if has_serve { self.attach_server(agent_name) } else { self.attach_agent(agent_name) }
     }
 
-    /// Attaches to a configured agent server from inside the container.
+    /// Attaches to a configured agent server from the host.
     fn attach_server(&self, agent_name: &str) -> Result<()> {
         let serve = self
             .config
@@ -205,11 +205,44 @@ impl App {
         self.wait_for_server(agent_name, &runtime)?;
 
         let command = self.build_attach_command(agent_name, serve)?;
-        let arguments = command.iter().map(String::as_str).collect::<Vec<_>>();
-        let workdir = self.expand_config_path(&self.config.container.workdir);
+        tracing::info!("Attaching to the {agent_name} server from the host...");
+        self.exec_host_command(&command)
+    }
 
-        tracing::info!("Attaching to the {agent_name} server from inside the container...");
-        self.podman.exec_interactive(&self.identity.container_name, &arguments, Some(&workdir))
+    fn exec_host_command(&self, command: &[String]) -> Result<()> {
+        use std::os::unix::process::CommandExt as _;
+
+        let program = command.first().with_context(|| error::InvalidConfigSnafu {
+            message: "attach command is empty".to_owned(),
+        })?;
+        let mut process = std::process::Command::new(program);
+        let _ = process.args(&command[1..]);
+        if let Some(password) = self.resolve_server_password() {
+            let _ = process.env("OPENCODE_PASSWORD", password);
+        }
+        let source = process.exec();
+        Err(error::Error::ExecReplace { program: program.clone(), source })
+    }
+
+    fn resolve_server_password(&self) -> Option<String> {
+        if let Some(value) = self.config.environment.extra_env.get("OPENCODE_PASSWORD") {
+            return Some(value.clone());
+        }
+        if let Some(value) = self.config.environment.extra_env.get("OPENCODE_SERVER_PASSWORD") {
+            return Some(value.clone());
+        }
+
+        let relative = self
+            .config
+            .secrets
+            .entries
+            .get("OPENCODE_PASSWORD")
+            .or_else(|| self.config.secrets.entries.get("OPENCODE_SERVER_PASSWORD"))?;
+        let secrets_base = self.expand_config_path(&self.config.secrets.base_dir);
+        let secret_path = secrets_base.join(relative);
+        let value = fs::read_to_string(secret_path).ok()?;
+        let value = value.trim_end_matches(['\n', '\r']).to_owned();
+        if value.is_empty() { None } else { Some(value) }
     }
 
     /// Attaches to an interactive agent session in the running container.
@@ -330,7 +363,13 @@ impl App {
                 message: format!("agents.{agent_name}.serve.attach must not be empty")
             }
         );
-        command.push(format!("http://{CONTAINER_LOOPBACK}:{}", self.config.server.serve_port));
+        let host = self
+            .podman
+            .container_ip(&self.identity.container_name)
+            .ok()
+            .flatten()
+            .unwrap_or_else(|| CONTAINER_LOOPBACK.to_owned());
+        command.push(format!("http://{host}:{}", self.config.server.serve_port));
         Ok(command)
     }
 
@@ -364,7 +403,12 @@ impl App {
         arguments.push(self.config.server.listen_host.clone());
         let serve_command =
             arguments.iter().map(|argument| shell_quote(argument)).collect::<Vec<_>>().join(" ");
-        let script = format!("if [ ! -f {marker} ]; then touch {marker}; exec {serve_command}; fi");
+        let password_export = self.resolve_server_password().map_or_else(String::new, |password| {
+            format!("export OPENCODE_PASSWORD={}; ", shell_quote(&password))
+        });
+        let script = format!(
+            "if [ ! -f {marker} ]; then touch {marker}; {password_export}exec {serve_command}; fi"
+        );
         let shell = Runtime::init_shell();
         let command = [shell.as_str(), "-c", script.as_str()];
         let workdir = self.expand_config_path(&self.config.container.workdir);
@@ -403,7 +447,8 @@ impl App {
                 .drop_all_caps(config.container.drop_all_caps)
                 .pids_limit(config.container.pids_limit)
                 .memory_limit(config.container.memory_limit.clone())
-                .inherit_proxy(config.container.inherit_proxy);
+                .inherit_proxy(config.container.inherit_proxy)
+                .publish("127.0.0.1", config.server.host_port, config.server.serve_port);
             if let Some(limit) = &config.container.memory_swap {
                 builder = builder.memory_swap(limit);
             }

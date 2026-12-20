@@ -90,7 +90,8 @@ pub enum Command {
     /// Print the agent chosen by the default chain or interactive picker.
     Pick(PickArgs),
 
-    /// Attach to the `OpenCode` server in the running container (alias: `oc`).
+    /// Connect host `OpenCode` v2 to the server in the running container
+    /// (alias: `oc`).
     #[command(alias = "oc")]
     Opencode(OpencodeArgs),
 

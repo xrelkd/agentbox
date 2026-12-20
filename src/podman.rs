@@ -181,6 +181,7 @@ pub struct ContainerSpec {
     inherit_proxy: bool,
     mounts: Vec<Mount>,
     tmpfs: Vec<Tmpfs>,
+    publish: Vec<(String, u16, u16)>,
     env: Vec<(String, String)>,
     env_file: Option<PathBuf>,
 }
@@ -210,6 +211,7 @@ pub struct ContainerSpecBuilder {
     inherit_proxy: bool,
     mounts: Vec<Mount>,
     tmpfs: Vec<Tmpfs>,
+    publish: Vec<(String, u16, u16)>,
     env: Vec<(String, String)>,
     env_file: Option<PathBuf>,
 }
@@ -291,6 +293,22 @@ impl PodmanClient {
             .into_iter()
             .find(|mount| mount.destination == destination)
             .map(|mount| mount.source))
+    }
+
+    /// Returns a reachable IP address for the container.
+    pub fn container_ip(&self, name: &str) -> Result<Option<String>> {
+        let args = os_args(&[
+            "inspect",
+            "--format",
+            "{{range .NetworkSettings.Networks}}{{.IPAddress}} {{end}}",
+            name,
+        ]);
+        let output = self.run(&args, false)?;
+        let ip = String::from_utf8_lossy(&output.stdout)
+            .split_whitespace()
+            .find(|value| !value.is_empty())
+            .map(str::to_owned);
+        Ok(ip)
     }
 
     /// Starts a detached container from a validated specification.
@@ -530,6 +548,9 @@ impl ContainerSpec {
                 .map(|(name, value)| OsString::from(format!("--ulimit={name}={value}"))),
         );
         args.push(OsString::from(format!("--http-proxy={}", self.inherit_proxy)));
+        args.extend(self.publish.iter().flat_map(|(host, host_port, container_port)| {
+            [OsString::from("-p"), OsString::from(format!("{host}:{host_port}:{container_port}"))]
+        }));
         args.extend(self.mounts.iter().flat_map(|mount| [OsString::from("-v"), mount.to_arg()]));
         args.extend(
             self.tmpfs.iter().flat_map(|tmpfs| [OsString::from("--tmpfs"), tmpfs.to_arg()]),
@@ -600,6 +621,7 @@ impl ContainerSpecBuilder {
             inherit_proxy: false,
             mounts: Vec::new(),
             tmpfs: Vec::new(),
+            publish: Vec::new(),
             env: Vec::new(),
             env_file: None,
         }
@@ -728,6 +750,12 @@ impl ContainerSpecBuilder {
         self
     }
 
+    /// Publishes a container port on a host address.
+    pub fn publish(mut self, host: impl Into<String>, host_port: u16, container_port: u16) -> Self {
+        self.publish.push((host.into(), host_port, container_port));
+        self
+    }
+
     /// Adds an environment variable.
     pub fn env(mut self, key: impl Into<String>, value: impl Into<String>) -> Self {
         self.env.push((key.into(), value.into()));
@@ -764,6 +792,7 @@ impl ContainerSpecBuilder {
             inherit_proxy: self.inherit_proxy,
             mounts: self.mounts,
             tmpfs: self.tmpfs,
+            publish: self.publish,
             env: self.env,
             env_file: self.env_file,
         })
@@ -884,6 +913,27 @@ mod tests {
             PodmanClient::exec_args("container", &["opencode", "serve"], None, ExecFlags::Detached);
         assert_eq!(detached[1], "-d");
         assert!(detached.contains(&OsString::from("opencode")));
+    }
+
+    #[test]
+    fn publish_port_is_emitted() {
+        let spec = ContainerSpec::builder("agentbox-test")
+            .hostname("sandbox-test")
+            .workdir(PathBuf::from("/workspace"))
+            .user(1000, 1000)
+            .rootfs(PathBuf::from("/tmp/rootfs"))
+            .init_shell("/run/ai-env/bin/bash")
+            .init_script("exec sleep infinity")
+            .publish("127.0.0.1", 4096, 4096)
+            .build()
+            .expect("spec should build");
+        let strings = spec
+            .build_args()
+            .iter()
+            .map(|arg| arg.to_string_lossy().into_owned())
+            .collect::<Vec<_>>();
+        let publish_index = strings.iter().position(|arg| arg == "-p").expect("publish flag");
+        assert_eq!(strings[publish_index + 1], "127.0.0.1:4096:4096");
     }
 
     #[test]
