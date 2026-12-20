@@ -363,18 +363,25 @@ impl App {
                 message: format!("agents.{agent_name}.serve.attach must not be empty")
             }
         );
-        let host_port = self
-            .podman
-            .container_published_port(&self.identity.container_name, SERVER_PORT)?
-            .with_context(|| error::InvalidConfigSnafu {
-                message: format!(
-                    "container {name} has no published host port for serve port {port}; is it \
-                     running?",
-                    name = self.identity.container_name,
-                    port = SERVER_PORT
-                ),
-            })?;
-        command.push(format!("http://{CONTAINER_LOOPBACK}:{host_port}"));
+        let host = if let Some(ip) =
+            self.podman.container_ip(&self.identity.container_name).ok().flatten()
+        {
+            format!("{ip}:{SERVER_PORT}")
+        } else {
+            let host_port = self
+                .podman
+                .container_published_port(&self.identity.container_name, SERVER_PORT)?
+                .with_context(|| error::InvalidConfigSnafu {
+                    message: format!(
+                        "container {name} has no published host port for serve port {port}; is it \
+                         running?",
+                        name = self.identity.container_name,
+                        port = SERVER_PORT
+                    ),
+                })?;
+            format!("{CONTAINER_LOOPBACK}:{host_port}")
+        };
+        command.push(format!("http://{host}"));
         Ok(command)
     }
 

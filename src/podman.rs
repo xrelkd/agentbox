@@ -595,7 +595,12 @@ impl ContainerSpec {
         );
         args.push(OsString::from(format!("--http-proxy={}", self.inherit_proxy)));
         args.extend(self.publish.iter().flat_map(|(host, host_port, container_port)| {
-            [OsString::from("-p"), OsString::from(format!("{host}:{host_port}:{container_port}"))]
+            let binding = if *host_port == 0 {
+                format!("{host}::{container_port}")
+            } else {
+                format!("{host}:{host_port}:{container_port}")
+            };
+            [OsString::from("-p"), OsString::from(binding)]
         }));
         args.extend(self.mounts.iter().flat_map(|mount| [OsString::from("-v"), mount.to_arg()]));
         args.extend(
@@ -970,7 +975,7 @@ mod tests {
             .rootfs(PathBuf::from("/tmp/rootfs"))
             .init_shell("/run/ai-env/bin/bash")
             .init_script("exec sleep infinity")
-            .publish("127.0.0.1", 4096, 4096)
+            .publish("127.0.0.1", 0, 4096)
             .build()
             .expect("spec should build");
         let strings = spec
@@ -979,7 +984,7 @@ mod tests {
             .map(|arg| arg.to_string_lossy().into_owned())
             .collect::<Vec<_>>();
         let publish_index = strings.iter().position(|arg| arg == "-p").expect("publish flag");
-        assert_eq!(strings[publish_index + 1], "127.0.0.1:4096:4096");
+        assert_eq!(strings[publish_index + 1], "127.0.0.1::4096");
     }
 
     #[test]

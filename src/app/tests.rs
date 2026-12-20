@@ -120,6 +120,10 @@ if [ "$1" = "ps" ]; then
     printf '%s\n' '{ps_line}'
     exit 0
 fi
+if [ "$1" = "inspect" ]; then
+    printf '%s\n' ''
+    exit 0
+fi
 exit 1
 "#
     );
@@ -135,6 +139,33 @@ exit 1
     assert!(
         app.build_attach_command("opencode", &AgentServe::new("opencode serve", "  ")).is_err()
     );
+
+    drop(fs::remove_dir_all(&directory));
+}
+
+#[test]
+fn attach_prefers_container_ip() {
+    let directory =
+        env::temp_dir().join(format!("agentbox-container-ip-test-{}", std::process::id()));
+    drop(fs::remove_dir_all(&directory));
+    fs::create_dir_all(&directory).expect("create temp dir");
+
+    let script = r#"#!/bin/sh
+if [ "$1" = "inspect" ]; then
+    printf '%s\n' '10.88.0.5'
+    exit 0
+fi
+exit 1
+"#;
+    let binary = fake_podman(&directory, script);
+
+    let mut app = app();
+    app.config.general.podman_binary = binary.clone();
+    app.podman = PodmanClient::new(binary);
+
+    let serve = app.config.agents["opencode"].serve.as_ref().expect("opencode serve");
+    let command = app.build_attach_command("opencode", serve).expect("attach command");
+    assert_eq!(command, ["opencode", "--server", "http://10.88.0.5:4096"]);
 
     drop(fs::remove_dir_all(&directory));
 }
