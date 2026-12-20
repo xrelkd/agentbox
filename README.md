@@ -32,6 +32,7 @@ Agentbox is a Rust CLI that builds a reproducible, zero-image Podman sandbox aro
 - Supports rootfs overlays, a `/var/tmp` tmpfs, read-only containers, capability dropping, and resource limits.
 - Supervises long-running agent services when `ocelot` is available, with Podman's init as a fallback.
 - Waits for OpenCode's server to become ready before attaching to it.
+- Publishes the OpenCode server port to host `127.0.0.1` so a host-side OpenCode v2 client can connect.
 - Runs interactive agent and shell sessions directly inside the container.
 - Resumes native Claude and Gemini sessions through their CLI `--resume` flag.
 - Ships YAML configuration with partial overrides, `~` expansion, and environment-variable expansion.
@@ -71,12 +72,12 @@ agentbox config path
 agentbox              # list project containers
 agentbox start        # create and start the container
 agentbox agent        # attach to the default agent (or choose with the fuzzy picker)
-agentbox oc           # attach to the OpenCode server inside the container
+agentbox oc           # connect host OpenCode v2 to the server inside the container
 agentbox shell        # attach to a shell in the running container
 agentbox stop         # stop and remove the container
 ```
 
-Only `agentbox start` creates a container. `opencode`, `oc`, `agent`, `claude`, `gemini`, and `shell` require a running container and only attach to it. OpenCode's TUI is available with `agentbox agent opencode`. Bare `agentbox agent` uses `general.default_agent`; in an interactive terminal it first opens a fuzzy picker containing all configured agents plus `shell`.
+Only `agentbox start` creates a container. `opencode`, `oc`, `agent`, `claude`, `gemini`, and `shell` require a running container and only attach to it. OpenCode runs as a v2 server inside the container and is attached from the host with `opencode --server http://127.0.0.1:<host_port>`. Bare `agentbox agent` uses `general.default_agent`; in an interactive terminal it first opens a fuzzy picker containing all configured agents plus `shell`.
 
 `stop`, `status`, `tmp`, `home`, and the attach commands also work outside the project directory: they use the current directory's container when there is one, otherwise they open a container picker in an interactive terminal. Pass `--container NAME` to select explicitly (required in scripts when multiple containers exist), or run from another directory with:
 
@@ -90,7 +91,7 @@ agentbox --container agentbox-my-project-abcd1234 oc
 | `agentbox start [--attach] [--agent N]` | Start the container; bare `start` returns to the host shell. Aliases: `s`, `up`.        |
 | `agentbox agent [NAME]`                 | Attach to a configured agent; omit `NAME` to use the default or fuzzy-pick. Alias: `a`. |
 | `agentbox pick`                         | Print the agent chosen by the default chain or fuzzy picker.                            |
-| `agentbox oc`                           | Attach to the OpenCode server inside the container. Alias: `opencode`.                  |
+| `agentbox oc`                           | Connect host OpenCode v2 to the server inside the container. Alias: `opencode`.         |
 | `agentbox claude`                       | Resume the latest Claude session in the running container. Alias: `c`.                  |
 | `agentbox gemini`                       | Resume the latest Gemini session in the running container. Alias: `g`.                  |
 | `agentbox shell`                        | Attach to an interactive shell in the running container. Alias: `sh`.                   |
@@ -112,6 +113,8 @@ Global flags:
 - `--container NAME` selects the container for `stop`, `status`, `tmp`, `home`, and attach commands.
 - `-v`/`-vv` increases log verbosity.
 - `RUST_LOG` controls `tracing` filters.
+
+For OpenCode v2, agentbox starts `opencode serve` inside the container, publishes `127.0.0.1:<server.host_port>` to the container server port, and runs the configured host-side attach command (default: `opencode --server http://127.0.0.1:<host_port>`). Set the same `OPENCODE_PASSWORD` for the server and host client.
 
 `agentbox list` lists every agentbox-managed container, then prints a `CURRENT PROJECT` block derived from the current directory:
 
@@ -149,7 +152,7 @@ Commands:
   shell        Attach to a shell inside the session (alias: `sh`)
   agent        Launch a configured agent (alias: `a`)
   pick         Print the agent chosen by the default chain or interactive picker
-  opencode     Attach to the `OpenCode` server in the running container (alias: `oc`)
+  opencode     Connect host OpenCode v2 to the server in the running container (alias: `oc`)
   claude       Attach to the `Claude` server in the running container
   gemini       Attach to the `Gemini` server in the running container
   tmp          Print the temporary directory for the current workspace
@@ -288,7 +291,7 @@ Options:
 
 ```text
 $ agentbox opencode --help
-Attach to the `OpenCode` server in the running container (alias: `oc`)
+Connect host OpenCode v2 to the server in the running container (alias: `oc`)
 
 Usage: agentbox opencode [OPTIONS]
 
@@ -494,8 +497,9 @@ mounts:
 
 server:
   serve_port: 4096
+  host_port: 4096
   serve_host: 127.0.0.1
-  listen_host: 127.0.0.1
+  listen_host: 0.0.0.0
   startup_timeout_secs: 15
 
 agents:
@@ -503,7 +507,7 @@ agents:
     command: opencode
     serve:
       command: opencode serve
-      attach: opencode attach
+      attach: opencode --server
   claude:
     command: claude --resume
   gemini:
@@ -546,8 +550,8 @@ agents:
 | `container.memory_swap`        | `null`                                                      | Memory-plus-swap limit; null lets Podman choose.                                                 |
 | `container.cpus`               | `null`                                                      | CPU quota; null disables the limit.                                                              |
 | `container.ulimits`            | `core: "0"`, `nofile: "4096:8192"`                          | Additional container ulimits.                                                                    |
-| `container.tmp_size`           | `2g`                                                        | Size of the `/tmp` tmpfs.                                                                        |
-| `container.var_tmp_size`       | `2g`                                                        | Size of the `/var/tmp` tmpfs.                                                                    |
+| `container.tmp_size`           | `12g`                                                       | Size of the `/tmp` tmpfs; `null` disables the explicit size limit.                               |
+| `container.var_tmp_size`       | `12g`                                                       | Size of the `/var/tmp` tmpfs; `null` disables the explicit size limit.                           |
 | `container.rootfs_overlay`     | `true`                                                      | Mount the generated rootfs as an overlay.                                                        |
 | `container.inherit_proxy`      | `false`                                                     | Inherit host proxy environment variables.                                                        |
 | `nix.enable_daemon_mount`      | `true`                                                      | Mount the daemon socket, profiles, and `/etc/nix` when available.                                |
@@ -576,22 +580,23 @@ agents:
 | `environment.extra_env`        | `{}`                                                        | Additional name/string environment variables.                                                    |
 | `secrets.base_dir`             | `~/.config/sops-nix/secrets`                                | Host base directory for SOPS secret files.                                                       |
 | `secrets.entries`              | `ANTHROPIC_API_KEY`, `GEMINI_API_KEY`, `OPENROUTER_API_KEY` | Environment variable name to secret path relative to `base_dir`.                                 |
-| `server.serve_port`            | `4096`                                                      | Port passed to agent serve commands and attach clients.                                          |
+| `server.serve_port`            | `4096`                                                      | Port passed to agent serve commands inside the container.                                        |
+| `server.host_port`             | `4096`                                                      | Host port published on `127.0.0.1` for host-side clients.                                        |
 | `server.serve_host`            | `127.0.0.1`                                                 | Host used for readiness probes inside the container.                                             |
-| `server.listen_host`           | `127.0.0.1`                                                 | Address the server listens on; no host port is published.                                        |
+| `server.listen_host`           | `0.0.0.0`                                                   | Address the server listens on inside the container.                                              |
 | `server.startup_timeout_secs`  | `15`                                                        | Maximum readiness wait in seconds.                                                               |
 | `server.poll_interval_ms`      | `250`                                                       | Delay between readiness probes in milliseconds.                                                  |
 | `agents.<name>.command`        | none                                                        | Interactive command for a custom agent.                                                          |
 | `agents.<name>.serve.command`  | none                                                        | Optional server command for the agent.                                                           |
-| `agents.<name>.serve.attach`   | none                                                        | Optional attach command; the URL is appended.                                                    |
+| `agents.<name>.serve.attach`   | none                                                        | Optional host-side attach command; the server URL is appended.                                   |
 | `agents.opencode.command`      | `opencode`                                                  | Default OpenCode agent command.                                                                  |
-| `agents.opencode.serve`        | `opencode serve` / `opencode attach`                        | Default OpenCode client/server commands.                                                         |
+| `agents.opencode.serve`        | `opencode serve` / `opencode --server`                      | Default OpenCode v2 server/client commands.                                                      |
 | `agents.claude.command`        | `claude --resume`                                           | Resume the latest native Claude session.                                                         |
 | `agents.gemini.command`        | `gemini --resume`                                           | Resume the latest native Gemini session.                                                         |
 
 </details>
 
-`agentbox oc` waits for the container server to become ready and attaches to it from inside the container. No host port is published: the server listens on loopback and is reachable only from within the container.
+`agentbox oc` waits for the container server to become ready, then runs the configured host-side OpenCode v2 client against `http://127.0.0.1:<host_port>`. The server port is published only on host loopback (`127.0.0.1`), and OpenCode v2 basic auth is controlled by `OPENCODE_PASSWORD`.
 
 `agentbox claude` and `agentbox gemini` use the provider CLI's native `--resume` flag to reopen the most recent session in the current project. Older provider versions may require at least one prior session before `--resume` works.
 
@@ -612,7 +617,7 @@ Create the target directories first if they do not exist.
 ## Security considerations
 
 - The YAML config, agent commands, and secret files are trusted host input: agentbox reads and expands them with host privileges before starting the container. Only load configs you control.
-- No host port is published. The container server listens on loopback and is reached with `podman exec`; `server.listen_host` defaults to `127.0.0.1`.
+- The OpenCode server port is published only on host loopback (`127.0.0.1:<server.host_port>` -> container `<server.serve_port>`). The server listens on `server.listen_host` inside the container (default `0.0.0.0`) so the published port can reach it.
 - Secret values are written to a `0600` file under the per-project tmp dir and passed with `--env-file`. They are redacted from debug logs, but any process inside the container can still read its own environment, and a host user who can run `podman inspect` may see the env file path.
 - AI provider config dirs are mounted read-only; only session/state subdirs and OpenCode's data dir (`~/.local/share/opencode`) are writable. A filtered copy of the host Nix config is mounted read-only: credential-bearing settings such as `access-tokens` and `secret-key-files` are never copied, and the real host directory is never exposed.
 - `/tmp` and `/var/tmp` are size-limited tmpfs mounts with `nodev` and `mode=1777` so the non-root container user can write to them (`/var/tmp` also `noexec`). Writable bind mounts use `nosuid,nodev`. Kernel module mounts and proxy environment inheritance are disabled by default.
@@ -624,7 +629,7 @@ Create the target directories first if they do not exist.
 1. `agentbox start` resolves the YAML config, canonicalizes the current project path, and hashes it with the host UID to derive stable container, hostname, home, and temporary-directory names.
 2. A minimal rootfs skeleton is generated under the per-project `meta/rootfs` directory; the host Nix store and selected host paths are added as bind mounts, and secrets are passed through a temporary `--env-file`.
 3. Podman starts the container without an application image. When `ocelot` is available it supervises the configured services; otherwise agentbox uses Podman's init process.
-4. Server-backed agents such as OpenCode start inside the container and are probed for readiness on the container loopback address. Attach commands use `podman exec` and never publish a host port.
+4. Server-backed agents such as OpenCode start inside the container and are probed for readiness on the container loopback address. For OpenCode v2, agentbox publishes the server port to host loopback and runs the configured host-side attach command (`opencode --server <url>`).
 5. Interactive agents and shells run directly through `podman exec -it`.
 
 ## Architecture
