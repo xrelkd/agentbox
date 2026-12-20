@@ -42,6 +42,7 @@ pub fn render_status(project: &ProjectReport) -> String {
         ("Name", project.name.clone()),
         ("Hash", project.hash.clone()),
         ("Container", container_label(project)),
+        ("IP", project.container_ip.clone()),
         ("Hostname", project.hostname.clone()),
         ("Home", project.home.clone()),
         ("Tmp", project.tmp.clone()),

@@ -27,6 +27,7 @@ pub struct ProjectReport {
     pub container: String,
     pub container_state: String,
     pub container_exit_code: String,
+    pub container_ip: String,
     pub hostname: String,
     pub home: String,
     pub tmp: String,

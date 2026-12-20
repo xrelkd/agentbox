@@ -183,6 +183,7 @@ fn project_report() -> ProjectReport {
         container: "agentbox-project-deadbeef".into(),
         container_state: "running".into(),
         container_exit_code: String::new(),
+        container_ip: "10.88.0.2".into(),
         hostname: "sandbox-project".into(),
         home: "/tmp/agentbox/1000-project-deadbeef/home".into(),
         tmp: "/tmp/agentbox/1000-project-deadbeef/tmp".into(),

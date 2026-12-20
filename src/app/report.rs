@@ -74,6 +74,12 @@ impl App {
                     (state.clone(), row.info.exit_code.clone())
                 },
             );
+        let container_ip = self
+            .podman
+            .container_ip(&self.identity.container_name)
+            .ok()
+            .flatten()
+            .unwrap_or_else(|| "-".to_owned());
 
         let ai_env = self.expand_config_path(&self.config.general.ai_env_path);
         let plan =
@@ -97,6 +103,7 @@ impl App {
             container: self.identity.container_name.clone(),
             container_state,
             container_exit_code,
+            container_ip,
             hostname: format!("{}-{}", self.config.container.hostname_prefix, self.identity.name),
             home: self.identity.home_dir.display().to_string(),
             tmp: self.identity.tmp_dir.display().to_string(),
