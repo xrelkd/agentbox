@@ -210,7 +210,7 @@ fn parses_global_config_and_config_init() {
         "config",
         "init",
         "--force",
-        "--full",
+        "--minimal",
     ])
     .expect("parse config init");
     assert_eq!(cli.config, Some(PathBuf::from("/tmp/agentbox.yaml")));
@@ -218,15 +218,15 @@ fn parses_global_config_and_config_init() {
     assert!(matches!(
         cli.command,
         Some(Command::Config(super::config::ConfigArgs {
-            action: ConfigAction::Init { force: true, full: true },
+            action: ConfigAction::Init { force: true, minimal: true },
         }))
     ));
 
-    let cli = Cli::try_parse_from(["agentbox", "config", "init"]).expect("parse minimal init");
+    let cli = Cli::try_parse_from(["agentbox", "config", "init"]).expect("parse default init");
     assert!(matches!(
         cli.command,
         Some(Command::Config(super::config::ConfigArgs {
-            action: ConfigAction::Init { force: false, full: false },
+            action: ConfigAction::Init { force: false, minimal: false },
         }))
     ));
 }
@@ -236,13 +236,15 @@ fn parses_config_show() {
     let cli = Cli::try_parse_from(["agentbox", "config", "show"]).expect("parse config show");
     assert!(matches!(
         command(&cli),
-        Command::Config(super::config::ConfigArgs { action: ConfigAction::Show { full: false } })
+        Command::Config(super::config::ConfigArgs {
+            action: ConfigAction::Show { minimal: false }
+        })
     ));
 
-    let cli = Cli::try_parse_from(["agentbox", "config", "show", "--full"])
-        .expect("parse full config show");
+    let cli = Cli::try_parse_from(["agentbox", "config", "show", "--minimal"])
+        .expect("parse minimal config show");
     assert!(matches!(
         command(&cli),
-        Command::Config(super::config::ConfigArgs { action: ConfigAction::Show { full: true } })
+        Command::Config(super::config::ConfigArgs { action: ConfigAction::Show { minimal: true } })
     ));
 }

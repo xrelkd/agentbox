@@ -9,11 +9,11 @@ use snafu::{OptionExt, ResultExt};
 
 use crate::error::{self, Result};
 
-/// Minimal YAML template written by `agentbox config init`.
+/// Complete YAML template written by `agentbox config init`.
 pub const DEFAULT_CONFIG_TEMPLATE: &[u8] = include_bytes!("default.yaml");
 
-/// Complete YAML template written by `agentbox config init --full`.
-pub const FULL_CONFIG_TEMPLATE: &[u8] = include_bytes!("full.yaml");
+/// Minimal YAML template written by `agentbox config init --minimal`.
+pub const MINIMAL_CONFIG_TEMPLATE: &[u8] = include_bytes!("minimal.yaml");
 
 /// Container path where the Nix-built AI environment is mounted.
 pub const AI_ENV_MOUNT_PATH: &str = "/run/ai-env";
@@ -432,8 +432,8 @@ impl Config {
         Ok(config)
     }
 
-    /// Writes the minimal or complete built-in YAML template to `path`.
-    pub fn write_default(path: &Path, force: bool, full: bool) -> Result<()> {
+    /// Writes the built-in YAML template to `path`.
+    pub fn write_default(path: &Path, force: bool, minimal: bool) -> Result<()> {
         if path.exists() && !force {
             return Err(error::Error::ConfigAlreadyExists { path: path.to_path_buf() });
         }
@@ -445,7 +445,7 @@ impl Config {
                 .with_context(|_| error::CreateDirSnafu { path: parent.to_path_buf() })?;
         }
 
-        let template = if full { FULL_CONFIG_TEMPLATE } else { DEFAULT_CONFIG_TEMPLATE };
+        let template = if minimal { MINIMAL_CONFIG_TEMPLATE } else { DEFAULT_CONFIG_TEMPLATE };
         fs::write(path, template)
             .with_context(|_| error::WriteConfigSnafu { path: path.to_path_buf() })
     }
@@ -590,21 +590,21 @@ mod tests {
     };
 
     use super::{
-        Config, DEFAULT_CONFIG_TEMPLATE, FULL_CONFIG_TEMPLATE, MountEntry, expand_path,
+        Config, DEFAULT_CONFIG_TEMPLATE, MINIMAL_CONFIG_TEMPLATE, MountEntry, expand_path,
         split_command,
     };
 
     #[test]
-    fn full_template_parses_to_default_config() {
+    fn default_template_parses_to_default_config() {
         let parsed: Config =
-            serde_yaml::from_slice(FULL_CONFIG_TEMPLATE).expect("full template should parse");
+            serde_yaml::from_slice(DEFAULT_CONFIG_TEMPLATE).expect("default template should parse");
         assert_eq!(parsed, Config::default());
     }
 
     #[test]
     fn minimal_template_parses_with_fewer_mounts() {
         let parsed: Config =
-            serde_yaml::from_slice(DEFAULT_CONFIG_TEMPLATE).expect("minimal template should parse");
+            serde_yaml::from_slice(MINIMAL_CONFIG_TEMPLATE).expect("minimal template should parse");
         assert!(parsed.mounts.len() < Config::default().mounts.len());
         assert_eq!(parsed.general, Config::default().general);
         assert_eq!(parsed.agents, Config::default().agents);
@@ -618,11 +618,11 @@ mod tests {
         fs::create_dir_all(&root).expect("create root");
         let path = root.join("config.yaml");
 
-        Config::write_default(&path, false, false).expect("write minimal template");
-        assert_eq!(fs::read(&path).expect("read minimal"), DEFAULT_CONFIG_TEMPLATE.to_vec());
+        Config::write_default(&path, false, false).expect("write default template");
+        assert_eq!(fs::read(&path).expect("read default"), DEFAULT_CONFIG_TEMPLATE.to_vec());
 
-        Config::write_default(&path, true, true).expect("write full template");
-        assert_eq!(fs::read(&path).expect("read full"), FULL_CONFIG_TEMPLATE.to_vec());
+        Config::write_default(&path, true, true).expect("write minimal template");
+        assert_eq!(fs::read(&path).expect("read minimal"), MINIMAL_CONFIG_TEMPLATE.to_vec());
 
         drop(fs::remove_dir_all(&root));
     }

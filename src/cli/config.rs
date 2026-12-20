@@ -4,7 +4,7 @@ use clap::{Args, Subcommand};
 
 use crate::{
     cli::context::AppContext,
-    config::{Config, DEFAULT_CONFIG_TEMPLATE, FULL_CONFIG_TEMPLATE},
+    config::{Config, DEFAULT_CONFIG_TEMPLATE, MINIMAL_CONFIG_TEMPLATE},
     error::{Error, Result},
 };
 
@@ -22,9 +22,9 @@ pub enum ConfigAction {
         #[arg(long)]
         force: bool,
 
-        /// Include the fully commented example config.
+        /// Write a smaller starter config instead of the full template.
         #[arg(long)]
-        full: bool,
+        minimal: bool,
     },
 
     /// Print the resolved config path.
@@ -32,24 +32,25 @@ pub enum ConfigAction {
 
     /// Print the built-in config template without reading it from disk.
     Show {
-        /// Show the fully commented example config.
+        /// Show the smaller starter config instead of the full template.
         #[arg(long)]
-        full: bool,
+        minimal: bool,
     },
 }
 
 impl ConfigArgs {
     pub fn run(&self, context: &AppContext) -> Result<()> {
         match &self.action {
-            ConfigAction::Init { force, full } => {
-                Config::write_default(&context.config_path, *force, *full)
+            ConfigAction::Init { force, minimal } => {
+                Config::write_default(&context.config_path, *force, *minimal)
             }
             ConfigAction::Path => {
                 println!("{}", context.config_path.display());
                 Ok(())
             }
-            ConfigAction::Show { full } => {
-                let template = if *full { FULL_CONFIG_TEMPLATE } else { DEFAULT_CONFIG_TEMPLATE };
+            ConfigAction::Show { minimal } => {
+                let template =
+                    if *minimal { MINIMAL_CONFIG_TEMPLATE } else { DEFAULT_CONFIG_TEMPLATE };
                 std::io::stdout()
                     .write_all(template)
                     .map_err(|source| Error::WriteStdout { source })?;
