@@ -5,6 +5,7 @@ use snafu::{OptionExt, ResultExt, ensure};
 
 use crate::{
     config::{self, Config},
+    consts::SERVER_PORT,
     error::{self, Result},
 };
 
@@ -101,9 +102,8 @@ pub fn render_config(config: &Config, ocelot_path: &str) -> Result<String> {
     let program = arguments.remove(0);
     let host = config.server.serve_host.clone();
     let listen_host = config.server.listen_host.clone();
-    let port = config.server.serve_port;
     arguments.push("--port".into());
-    arguments.push(port.to_string());
+    arguments.push(SERVER_PORT.to_string());
     arguments.push("--hostname".into());
     arguments.push(listen_host);
 
@@ -122,7 +122,7 @@ pub fn render_config(config: &Config, ocelot_path: &str) -> Result<String> {
         working_directory: Some(config.container.workdir.clone()),
         depends_on: Some(dependencies()),
         readiness_probe: Some(ProbeConfig {
-            handler: ProbeHandler::TcpSocket { host, port },
+            handler: ProbeHandler::TcpSocket { host, port: SERVER_PORT },
             period: "1s".into(),
             timeout: "1s".into(),
             failure_threshold: 15,

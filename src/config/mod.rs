@@ -189,11 +189,6 @@ pub struct SecretsConfig {
 #[derive(Clone, Debug, Eq, PartialEq, Deserialize, Serialize)]
 #[serde(default)]
 pub struct ServerConfig {
-    /// Port used by an agent `serve` command.
-    #[serde(alias = "opencode_port")]
-    pub serve_port: u16,
-    /// Host port published on the local machine for host-side clients.
-    pub host_port: u16,
     /// Host used by readiness probes inside the container.
     #[serde(alias = "opencode_host")]
     pub serve_host: String,
@@ -372,8 +367,6 @@ impl Default for SecretsConfig {
 impl Default for ServerConfig {
     fn default() -> Self {
         Self {
-            serve_port: 4096,
-            host_port: 4096,
             serve_host: "127.0.0.1".into(),
             listen_host: "0.0.0.0".into(),
             startup_timeout_secs: 15,
@@ -508,10 +501,6 @@ impl Config {
         snafu::ensure!(
             !self.server.listen_host.is_empty(),
             error::InvalidConfigSnafu { message: "server.listen_host must not be empty" }
-        );
-        snafu::ensure!(
-            self.server.serve_port > 0,
-            error::InvalidConfigSnafu { message: "server.serve_port must be greater than zero" }
         );
         snafu::ensure!(
             self.server.startup_timeout_secs > 0,
@@ -664,12 +653,12 @@ mounts:
     fn partial_config_merges_with_defaults() {
         let partial = r"
 server:
-  opencode_port: 5000
+  startup_timeout_secs: 30
 general:
   container_prefix: custom
 ";
         let config: Config = serde_yaml::from_str(partial).expect("partial config should parse");
-        assert_eq!(config.server.serve_port, 5000);
+        assert_eq!(config.server.startup_timeout_secs, 30);
         assert_eq!(config.general.container_prefix, "custom");
         assert_eq!(config.general.ai_env_path, Config::default().general.ai_env_path);
         assert_eq!(config.agents.len(), 3);
@@ -681,21 +670,20 @@ general:
     }
 
     #[test]
-    fn new_server_keys_parse_and_keep_aliases() {
+    fn legacy_port_keys_are_ignored_for_backward_compatibility() {
         let config: Config = serde_yaml::from_str(
             r"
 server:
   serve_port: 6000
   host_port: 7000
+  opencode_port: 5000
   serve_host: 0.0.0.0
   listen_host: 127.0.0.1
 general:
   default_agent: gemini
 ",
         )
-        .expect("new keys should parse");
-        assert_eq!(config.server.serve_port, 6000);
-        assert_eq!(config.server.host_port, 7000);
+        .expect("legacy port keys should be ignored");
         assert_eq!(config.server.serve_host, "0.0.0.0");
         assert_eq!(config.server.listen_host, "127.0.0.1");
         assert_eq!(config.general.default_agent, "gemini");

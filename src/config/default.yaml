@@ -187,16 +187,13 @@ secrets:
     OPENROUTER_API_KEY: "ai/openrouter-api-key/sandbox"
 
 # Generic server startup and readiness polling settings.
-# The old keys `opencode_port` and `opencode_host` are still accepted.
+# Ports are fixed: the server listens on 4096 inside the container and the host
+# side is published on an OS-assigned ephemeral port (127.0.0.1) so multiple
+# projects can run at the same time.
 server:
-  # Port passed to an agent `serve` command and used by its readiness probe.
-  serve_port: 4096
-  # Host port published on 127.0.0.1 for host-side OpenCode clients.
-  host_port: 4096
   # Host used by readiness probes inside the container.
   serve_host: "127.0.0.1"
-  # Address the server listens on inside the container. The port is published on
-  # host 127.0.0.1 (host_port) so a host-side OpenCode client can connect.
+  # Address the server listens on inside the container.
   listen_host: "0.0.0.0"
   # Maximum wait time for a server, in seconds.
   startup_timeout_secs: 15

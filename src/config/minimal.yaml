@@ -83,9 +83,6 @@ secrets:
     OPENROUTER_API_KEY: "ai/openrouter-api-key/sandbox"
 
 server:
-  serve_port: 4096
-  # Host port published on 127.0.0.1 for host-side OpenCode clients.
-  host_port: 4096
   serve_host: "127.0.0.1"
   # Listen on all container interfaces so the published host port can reach the server.
   listen_host: "0.0.0.0"

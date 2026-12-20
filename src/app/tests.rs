@@ -98,25 +98,45 @@ fn secret_env_file_is_private_and_omits_values_from_args() {
 }
 
 #[test]
-fn attach_command_uses_host_client_and_loopback_url() {
-    let mut app = app();
-    let serve = app.config.agents["opencode"].serve.as_ref().expect("opencode serve");
-    assert_eq!(
-        app.build_attach_command("opencode", serve).expect("attach command"),
-        ["opencode", "--server", "http://127.0.0.1:4096"]
-    );
+fn attach_uses_published_host_port() {
+    let directory = env::temp_dir().join(format!("agentbox-auto-port-test-{}", std::process::id()));
+    drop(fs::remove_dir_all(&directory));
+    fs::create_dir_all(&directory).expect("create temp dir");
 
-    app.config.server.serve_port = 5000;
-    assert_eq!(
-        app.build_attach_command("opencode", serve)
-            .expect("attach command")
-            .last()
-            .map(String::as_str),
-        Some("http://127.0.0.1:5000")
+    let ps_line = [
+        "abc123",
+        "agentbox-project-deadbeef",
+        "Up 2 minutes",
+        "running",
+        "0",
+        "2 minutes ago",
+        "2 minutes",
+        "127.0.0.1:39423->4096/tcp",
+    ]
+    .join("\t");
+    let script = format!(
+        r#"#!/bin/sh
+if [ "$1" = "ps" ]; then
+    printf '%s\n' '{ps_line}'
+    exit 0
+fi
+exit 1
+"#
     );
+    let binary = fake_podman(&directory, &script);
+
+    let mut app = app();
+    app.config.general.podman_binary = binary.clone();
+    app.podman = PodmanClient::new(binary);
+
+    let serve = app.config.agents["opencode"].serve.as_ref().expect("opencode serve");
+    let command = app.build_attach_command("opencode", serve).expect("attach command");
+    assert_eq!(command, ["opencode", "--server", "http://127.0.0.1:39423"]);
     assert!(
         app.build_attach_command("opencode", &AgentServe::new("opencode serve", "  ")).is_err()
     );
+
+    drop(fs::remove_dir_all(&directory));
 }
 
 #[test]

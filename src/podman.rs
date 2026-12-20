@@ -311,6 +311,52 @@ impl PodmanClient {
         Ok(ip)
     }
 
+    /// Returns the host port published for `container_port`, or `None` when the
+    /// container is not running or has no matching published port.
+    ///
+    /// Parses the `Ports` column of `podman ps`, e.g.
+    /// `127.0.0.1:39423->4096/tcp`.
+    pub fn container_published_port(&self, name: &str, container_port: u16) -> Result<Option<u16>> {
+        let format = concat!(
+            "{{.ID}}\t{{.Names}}\t{{.Status}}\t{{.State}}\t",
+            "{{.ExitCode}}\t{{.CreatedHuman}}\t{{.RunningFor}}\t{{.Ports}}"
+        );
+        let args = os_args(&["ps", "-a", "--format", format]);
+        let output = self.run(&args, false)?;
+        for line in output.stdout.split(|byte| *byte == b'\n') {
+            let line = String::from_utf8_lossy(line);
+            let mut fields = line.split('\t');
+            let container_name = fields.nth(1).unwrap_or_default().trim();
+            if container_name != name {
+                continue;
+            }
+            let ports = fields.nth(5).unwrap_or_default().trim();
+            for entry in ports.split(',') {
+                let entry = entry.trim();
+                if entry.is_empty() {
+                    continue;
+                }
+                // Expected forms: `127.0.0.1:HOST->CONTAINER/tcp` or
+                // `HOST->CONTAINER/tcp`
+                let Some((left, right)) = entry.split_once("->") else {
+                    continue;
+                };
+                let container_side = right.split('/').next().unwrap_or(right);
+                let Ok(container_side_port) = container_side.parse::<u16>() else {
+                    continue;
+                };
+                if container_side_port != container_port {
+                    continue;
+                }
+                let host_side = left.rsplit(':').next().unwrap_or(left);
+                let host_port = host_side.parse::<u16>();
+                return Ok(host_port.ok());
+            }
+            return Ok(None);
+        }
+        Ok(None)
+    }
+
     /// Starts a detached container from a validated specification.
     pub fn run_detached(&self, spec: &ContainerSpec) -> Result<()> {
         let args = spec.build_args();

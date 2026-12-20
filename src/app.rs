@@ -13,7 +13,7 @@ use snafu::{OptionExt, ResultExt};
 
 use crate::{
     config::{self, AgentServe, Config},
-    consts::{CONTAINER_LOOPBACK, OCELOT_CONFIG_PATH, SERVE_MARKER_PREFIX},
+    consts::{CONTAINER_LOOPBACK, OCELOT_CONFIG_PATH, SERVE_MARKER_PREFIX, SERVER_PORT},
     error::{self, Result},
     podman::{ContainerSpec, ContainerStatus, PodmanClient, TcpProbe},
     rootfs,
@@ -274,7 +274,7 @@ impl App {
         let probe = TcpProbe {
             shell: runtime.probe_shell.clone(),
             host: self.config.server.serve_host.clone(),
-            port: self.config.server.serve_port,
+            port: SERVER_PORT,
             timeout: Duration::from_secs(self.config.server.startup_timeout_secs),
             interval: Duration::from_millis(self.config.server.poll_interval_ms),
         };
@@ -363,13 +363,18 @@ impl App {
                 message: format!("agents.{agent_name}.serve.attach must not be empty")
             }
         );
-        let host = self
+        let host_port = self
             .podman
-            .container_ip(&self.identity.container_name)
-            .ok()
-            .flatten()
-            .unwrap_or_else(|| CONTAINER_LOOPBACK.to_owned());
-        command.push(format!("http://{host}:{}", self.config.server.serve_port));
+            .container_published_port(&self.identity.container_name, SERVER_PORT)?
+            .with_context(|| error::InvalidConfigSnafu {
+                message: format!(
+                    "container {name} has no published host port for serve port {port}; is it \
+                     running?",
+                    name = self.identity.container_name,
+                    port = SERVER_PORT
+                ),
+            })?;
+        command.push(format!("http://{CONTAINER_LOOPBACK}:{host_port}"));
         Ok(command)
     }
 
@@ -398,7 +403,7 @@ impl App {
         let marker = format!("{SERVE_MARKER_PREFIX}{safe_name}.started");
         let mut arguments = config::split_command(&serve.command)?;
         arguments.push("--port".into());
-        arguments.push(self.config.server.serve_port.to_string());
+        arguments.push(SERVER_PORT.to_string());
         arguments.push("--hostname".into());
         arguments.push(self.config.server.listen_host.clone());
         let serve_command =
@@ -448,7 +453,7 @@ impl App {
                 .pids_limit(config.container.pids_limit)
                 .memory_limit(config.container.memory_limit.clone())
                 .inherit_proxy(config.container.inherit_proxy)
-                .publish("127.0.0.1", config.server.host_port, config.server.serve_port);
+                .publish("127.0.0.1", 0, SERVER_PORT);
             if let Some(limit) = &config.container.memory_swap {
                 builder = builder.memory_swap(limit);
             }
