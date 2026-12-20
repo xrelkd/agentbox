@@ -166,6 +166,6 @@ mod tests {
         assert!(arguments.iter().any(|argument| argument.as_str() == Some("--port")));
         assert!(arguments.iter().any(|argument| argument.as_str() == Some("4096")));
         assert!(arguments.iter().any(|argument| argument.as_str() == Some("--hostname")));
-        assert!(arguments.iter().any(|argument| argument.as_str() == Some("127.0.0.1")));
+        assert!(arguments.iter().any(|argument| argument.as_str() == Some("0.0.0.0")));
     }
 }

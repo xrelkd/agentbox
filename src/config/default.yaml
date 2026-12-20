@@ -67,7 +67,9 @@ environment:
   ssl_cert_file: "/run/ai-env/etc/ssl/certs/ca-bundle.crt"
   lang: "C.UTF-8"
   default_term: "xterm-256color"
-  extra_env: {}
+  extra_env:
+    # Password for the OpenCode v2 server. The host-side client must use the same value.
+    OPENCODE_PASSWORD: "agentbox"
 
 secrets:
   base_dir: "~/.config/sops-nix/secrets"
@@ -78,8 +80,11 @@ secrets:
 
 server:
   serve_port: 4096
+  # Host port published on 127.0.0.1 for host-side OpenCode clients.
+  host_port: 4096
   serve_host: "127.0.0.1"
-  listen_host: "127.0.0.1"
+  # Listen on all container interfaces so the published host port can reach the server.
+  listen_host: "0.0.0.0"
   startup_timeout_secs: 15
   poll_interval_ms: 250
 
@@ -88,7 +93,7 @@ agents:
     command: "opencode"
     serve:
       command: "opencode serve"
-      attach: "opencode attach"
+      attach: "opencode --server"
   claude:
     command: "claude --resume"
   gemini:

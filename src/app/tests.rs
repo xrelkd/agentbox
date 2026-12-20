@@ -98,12 +98,12 @@ fn secret_env_file_is_private_and_omits_values_from_args() {
 }
 
 #[test]
-fn attach_command_uses_container_client_and_loopback_url() {
+fn attach_command_uses_host_client_and_loopback_url() {
     let mut app = app();
     let serve = app.config.agents["opencode"].serve.as_ref().expect("opencode serve");
     assert_eq!(
         app.build_attach_command("opencode", serve).expect("attach command"),
-        ["opencode", "attach", "http://localhost:4096"]
+        ["opencode", "--server", "http://127.0.0.1:4096"]
     );
 
     app.config.server.serve_port = 5000;
@@ -112,7 +112,7 @@ fn attach_command_uses_container_client_and_loopback_url() {
             .expect("attach command")
             .last()
             .map(String::as_str),
-        Some("http://localhost:5000")
+        Some("http://127.0.0.1:5000")
     );
     assert!(
         app.build_attach_command("opencode", &AgentServe::new("opencode serve", "  ")).is_err()
@@ -183,6 +183,7 @@ fn project_report() -> ProjectReport {
         container: "agentbox-project-deadbeef".into(),
         container_state: "running".into(),
         container_exit_code: String::new(),
+        container_ip: "10.88.0.2".into(),
         hostname: "sandbox-project".into(),
         home: "/tmp/agentbox/1000-project-deadbeef/home".into(),
         tmp: "/tmp/agentbox/1000-project-deadbeef/tmp".into(),

@@ -192,6 +192,8 @@ pub struct ServerConfig {
     /// Port used by an agent `serve` command.
     #[serde(alias = "opencode_port")]
     pub serve_port: u16,
+    /// Host port published on the local machine for host-side clients.
+    pub host_port: u16,
     /// Host used by readiness probes inside the container.
     #[serde(alias = "opencode_host")]
     pub serve_host: String,
@@ -243,7 +245,7 @@ impl Default for Config {
                     "opencode".into(),
                     AgentConfig::with_serve(
                         "opencode",
-                        AgentServe::new("opencode serve", "opencode attach"),
+                        AgentServe::new("opencode serve", "opencode --server"),
                     ),
                 ),
             ]),
@@ -348,7 +350,7 @@ impl Default for EnvironmentConfig {
             histfile: "~/.cache/zsh_history".into(),
             default_term: "xterm-256color".into(),
             nix_remote: "daemon".into(),
-            extra_env: BTreeMap::new(),
+            extra_env: BTreeMap::from([("OPENCODE_PASSWORD".into(), "agentbox".into())]),
         }
     }
 }
@@ -370,8 +372,9 @@ impl Default for ServerConfig {
     fn default() -> Self {
         Self {
             serve_port: 4096,
+            host_port: 4096,
             serve_host: "127.0.0.1".into(),
-            listen_host: "127.0.0.1".into(),
+            listen_host: "0.0.0.0".into(),
             startup_timeout_secs: 15,
             poll_interval_ms: 250,
         }
@@ -679,13 +682,16 @@ general:
             r"
 server:
   serve_port: 6000
+  host_port: 7000
   serve_host: 0.0.0.0
+  listen_host: 127.0.0.1
 general:
   default_agent: gemini
 ",
         )
         .expect("new keys should parse");
         assert_eq!(config.server.serve_port, 6000);
+        assert_eq!(config.server.host_port, 7000);
         assert_eq!(config.server.serve_host, "0.0.0.0");
         assert_eq!(config.server.listen_host, "127.0.0.1");
         assert_eq!(config.general.default_agent, "gemini");

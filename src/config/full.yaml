@@ -168,7 +168,9 @@ environment:
   # Container NIX_REMOTE.
   nix_remote: "daemon"
   # Additional environment variables as name/string pairs.
-  extra_env: {}
+  extra_env:
+    # Password for the OpenCode v2 server. The host-side client must use the same value.
+    OPENCODE_PASSWORD: "agentbox"
 
 # SOPS secret files injected as environment variables.
 secrets:
@@ -183,13 +185,15 @@ secrets:
 # Generic server startup and readiness polling settings.
 # The old keys `opencode_port` and `opencode_host` are still accepted.
 server:
-  # Port passed to an agent `serve` command and used by its attach client.
+  # Port passed to an agent `serve` command and used by its readiness probe.
   serve_port: 4096
+  # Host port published on 127.0.0.1 for host-side OpenCode clients.
+  host_port: 4096
   # Host used by readiness probes inside the container.
   serve_host: "127.0.0.1"
-  # Address the server listens on inside the container. No host port is
-  # published; the server is only reachable from within the container.
-  listen_host: "127.0.0.1"
+  # Address the server listens on inside the container. The port is published on
+  # host 127.0.0.1 (host_port) so a host-side OpenCode client can connect.
+  listen_host: "0.0.0.0"
   # Maximum wait time for a server, in seconds.
   startup_timeout_secs: 15
   # Delay between readiness probes, in milliseconds.
@@ -202,7 +206,8 @@ agents:
     command: "opencode"
     serve:
       command: "opencode serve"
-      attach: "opencode attach"
+      # OpenCode v2 client command; the server URL is appended automatically.
+      attach: "opencode --server"
   claude:
     command: "claude --resume"
   gemini:
