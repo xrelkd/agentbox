@@ -56,10 +56,10 @@ container:
     nofile: "4096:8192"
   # Inherit host proxy environment variables into the container.
   inherit_proxy: false
-  # Size of the /tmp tmpfs.
-  tmp_size: "2g"
-  # Size of the /var/tmp tmpfs.
-  var_tmp_size: "2g"
+  # Size of the /tmp tmpfs; null disables the explicit size limit.
+  tmp_size: "12g"
+  # Size of the /var/tmp tmpfs; null disables the explicit size limit.
+  var_tmp_size: "12g"
   # Mount the generated root filesystem as an overlay.
   rootfs_overlay: true
 

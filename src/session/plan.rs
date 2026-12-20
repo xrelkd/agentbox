@@ -119,15 +119,18 @@ fn build_mounts(
 }
 
 fn build_tmpfs(config: &Config) -> Vec<Tmpfs> {
+    let tmp_options = config.container.tmp_size.as_ref().map_or_else(
+        || "rw,nosuid,nodev,mode=1777".to_owned(),
+        |size| format!("rw,nosuid,nodev,mode=1777,size={size}"),
+    );
+    let var_tmp_options = config.container.var_tmp_size.as_ref().map_or_else(
+        || "rw,nosuid,nodev,noexec,mode=1777".to_owned(),
+        |size| format!("rw,nosuid,nodev,noexec,mode=1777,size={size}"),
+    );
+
     vec![
-        Tmpfs::new(
-            PathBuf::from("/tmp"),
-            format!("rw,nosuid,nodev,mode=1777,size={}", config.container.tmp_size),
-        ),
-        Tmpfs::new(
-            PathBuf::from("/var/tmp"),
-            format!("rw,nosuid,nodev,noexec,mode=1777,size={}", config.container.var_tmp_size),
-        ),
+        Tmpfs::new(PathBuf::from("/tmp"), tmp_options),
+        Tmpfs::new(PathBuf::from("/var/tmp"), var_tmp_options),
     ]
 }
 
@@ -298,9 +301,25 @@ mod tests {
         let tmpfs = plan.tmpfs();
         assert_eq!(tmpfs.len(), 2);
         assert_eq!(tmpfs[0].target, PathBuf::from("/tmp"));
-        assert_eq!(tmpfs[0].options, "rw,nosuid,nodev,mode=1777,size=2g");
+        assert_eq!(tmpfs[0].options, "rw,nosuid,nodev,mode=1777,size=12g");
         assert_eq!(tmpfs[1].target, PathBuf::from("/var/tmp"));
-        assert_eq!(tmpfs[1].options, "rw,nosuid,nodev,noexec,mode=1777,size=2g");
+        assert_eq!(tmpfs[1].options, "rw,nosuid,nodev,noexec,mode=1777,size=12g");
+    }
+
+    #[test]
+    fn temporary_directories_omit_tmpfs_size_when_unset() {
+        let config = Config {
+            container: crate::config::ContainerConfig {
+                tmp_size: None,
+                var_tmp_size: None,
+                ..Default::default()
+            },
+            ..Default::default()
+        };
+        let plan = plan(&config, Path::new("/home/tester"), Path::new("/nix/store/ai-env"));
+        let tmpfs = plan.tmpfs();
+        assert_eq!(tmpfs[0].options, "rw,nosuid,nodev,mode=1777");
+        assert_eq!(tmpfs[1].options, "rw,nosuid,nodev,noexec,mode=1777");
     }
 
     #[test]

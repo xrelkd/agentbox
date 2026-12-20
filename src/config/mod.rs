@@ -90,10 +90,10 @@ pub struct ContainerConfig {
     pub cpus: Option<String>,
     /// Additional container ulimits.
     pub ulimits: BTreeMap<String, String>,
-    /// Size of the `/tmp` tmpfs.
-    pub tmp_size: String,
-    /// Size of the `/var/tmp` tmpfs.
-    pub var_tmp_size: String,
+    /// Size of the `/tmp` tmpfs; `null` disables the explicit size limit.
+    pub tmp_size: Option<String>,
+    /// Size of the `/var/tmp` tmpfs; `null` disables the explicit size limit.
+    pub var_tmp_size: Option<String>,
     /// Inherit host proxy environment variables into the container.
     pub inherit_proxy: bool,
     /// Mount the generated rootfs as an overlay (`O`).
@@ -284,8 +284,8 @@ impl Default for ContainerConfig {
                 ("core".into(), "0".into()),
                 ("nofile".into(), "4096:8192".into()),
             ]),
-            tmp_size: "2g".into(),
-            var_tmp_size: "2g".into(),
+            tmp_size: Some("12g".into()),
+            var_tmp_size: Some("12g".into()),
             rootfs_overlay: true,
             inherit_proxy: false,
         }
@@ -492,8 +492,12 @@ impl Config {
             error::InvalidConfigSnafu { message: "container.cpus must not be empty" }
         );
         snafu::ensure!(
-            !self.container.tmp_size.is_empty() && !self.container.var_tmp_size.is_empty(),
-            error::InvalidConfigSnafu { message: "container tmpfs sizes must not be empty" }
+            self.container.tmp_size.as_ref().is_none_or(|value| !value.is_empty()),
+            error::InvalidConfigSnafu { message: "container.tmp_size must not be empty" }
+        );
+        snafu::ensure!(
+            self.container.var_tmp_size.as_ref().is_none_or(|value| !value.is_empty()),
+            error::InvalidConfigSnafu { message: "container.var_tmp_size must not be empty" }
         );
         snafu::ensure!(
             self.container.ulimits.keys().all(|name| {
@@ -813,5 +817,35 @@ general:
         let mut config = Config::default();
         assert!(config.secrets.entries.insert("_VALID1".into(), "secret".into()).is_none());
         assert!(config.validate().is_ok());
+    }
+
+    #[test]
+    fn tmpfs_size_defaults_and_allows_null() {
+        let config = Config::default();
+        assert_eq!(config.container.tmp_size.as_deref(), Some("12g"));
+        assert_eq!(config.container.var_tmp_size.as_deref(), Some("12g"));
+
+        let parsed: Config = serde_yaml::from_str(
+            r"
+container:
+  tmp_size: null
+  var_tmp_size: null
+",
+        )
+        .expect("null tmpfs sizes should parse");
+        assert_eq!(parsed.container.tmp_size, None);
+        assert_eq!(parsed.container.var_tmp_size, None);
+        assert!(parsed.validate().is_ok());
+    }
+
+    #[test]
+    fn validate_rejects_empty_tmpfs_size() {
+        let mut config = Config::default();
+        config.container.tmp_size = Some(String::new());
+        assert!(config.validate().is_err());
+
+        let mut config = Config::default();
+        config.container.var_tmp_size = Some(String::new());
+        assert!(config.validate().is_err());
     }
 }
