@@ -108,9 +108,9 @@ mounts:
   - host: "~/.claude/todos"
     container: "~/.claude/todos"
     read_only: false
-  - host: "~/.config/opencode"
+  - host: "~/.config/opencode-yolo"
     container: "~/.config/opencode"
-    read_only: true
+    read_only: false
   - host: "~/.local/share/opencode"
     container: "~/.local/share/opencode"
     read_only: false
@@ -146,6 +146,9 @@ mounts:
     read_only: true
   - host: "~/.cargo"
     container: "~/.cargo"
+    read_only: false
+  - host: "~/.cache/sccache"
+    container: "~/.cache/sccache"
     read_only: false
 
 # Environment variables injected into the container.

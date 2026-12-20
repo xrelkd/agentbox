@@ -41,7 +41,7 @@ mounts:
   - host: "~/.claude/projects"
     container: "~/.claude/projects"
     read_only: false
-  - host: "~/.config/opencode"
+  - host: "~/.config/opencode-yolo"
     container: "~/.config/opencode"
     read_only: false
   - host: "~/.local/share/opencode"
@@ -62,6 +62,9 @@ mounts:
   - host: "~/.zshrc"
     container: "~/.zshrc"
     read_only: true
+  - host: "~/.cache/sccache"
+    container: "~/.cache/sccache"
+    read_only: false
 
 environment:
   path: "~/.local/bin:/run/ai-env/bin:/usr/bin:/bin"

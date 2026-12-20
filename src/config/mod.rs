@@ -322,7 +322,7 @@ fn default_mounts() -> Vec<MountEntry> {
         MountEntry::new("~/.claude", "~/.claude", true),
         MountEntry::new("~/.claude/projects", "~/.claude/projects", false),
         MountEntry::new("~/.claude/todos", "~/.claude/todos", false),
-        MountEntry::new("~/.config/opencode", "~/.config/opencode", true),
+        MountEntry::new("~/.config/opencode-yolo", "~/.config/opencode", false),
         MountEntry::new("~/.local/share/opencode", "~/.local/share/opencode", false),
         MountEntry::new("~/.local/state/opencode", "~/.local/state/opencode", false),
         MountEntry::new("~/.gemini", "~/.gemini", true),
@@ -335,6 +335,7 @@ fn default_mounts() -> Vec<MountEntry> {
         MountEntry::new("~/.config/starship.toml", "~/.config/starship.toml", true),
         MountEntry::new("~/.config/starship", "~/.config/starship", true),
         MountEntry::new("~/.cargo", "~/.cargo", false),
+        MountEntry::new("~/.cache/sccache", "~/.cache/sccache", false),
     ]
 }
 
