@@ -205,19 +205,21 @@ fn is_socket(path: &Path) -> bool {
 }
 
 fn kernel_release() -> Option<String> {
-    if let Ok(content) = fs::read_to_string("/proc/sys/kernel/osrelease") {
-        let release = content.trim();
-        if !release.is_empty() {
-            return Some(release.to_owned());
-        }
+    let from_proc = fs::read_to_string("/proc/sys/kernel/osrelease")
+        .ok()
+        .map(|content| content.trim().to_owned())
+        .filter(|release| !release.is_empty());
+    if let Some(release) = from_proc {
+        return Some(release);
     }
 
     let output = Command::new("uname").arg("-r").output().ok()?;
     if !output.status.success() {
         return None;
     }
+
     let release = String::from_utf8_lossy(&output.stdout).trim().to_owned();
-    if release.is_empty() { None } else { Some(release) }
+    (!release.is_empty()).then_some(release)
 }
 #[cfg(test)]
 mod tests {

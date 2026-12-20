@@ -407,11 +407,10 @@ impl Config {
             return expand_path(path, home);
         }
 
-        if let Some(xdg_config_home) = std::env::var_os("XDG_CONFIG_HOME") {
-            let base = PathBuf::from(xdg_config_home);
-            if !base.as_os_str().is_empty() {
-                return expand_path(&base, home).join("agentbox/config.yaml");
-            }
+        if let Some(xdg_config_home) = std::env::var_os("XDG_CONFIG_HOME")
+            && !xdg_config_home.is_empty()
+        {
+            return expand_path(Path::new(&xdg_config_home), home).join("agentbox/config.yaml");
         }
 
         home.join(".config/agentbox/config.yaml")
