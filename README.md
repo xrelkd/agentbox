@@ -101,8 +101,8 @@ agentbox --container agentbox-my-project-abcd1234 oc
 | `agentbox stop --purge-home`            | Also remove the persistent home directory.                                              |
 | `agentbox list [--format json] [-q]`    | List containers and the current project. Aliases: `l`, `ps`, `ls`.                      |
 | `agentbox status [--format json] [-q]`  | Show current-directory identity and paths. Aliases: `i`, `st`, `info`, `project`.       |
-| `agentbox config init [--full]`         | Write minimal YAML config; `--full` writes all settings.                                |
-| `agentbox config show [--full]`         | Print the built-in minimal/full YAML template to stdout.                                |
+| `agentbox config init [--minimal]`      | Write the full YAML config; `--minimal` writes a smaller starter template.              |
+| `agentbox config show [--minimal]`      | Print the built-in config template to stdout.                                           |
 | `agentbox config path`                  | Print the resolved configuration file path.                                             |
 | `agentbox version [--client]`           | Print build metadata; `--client` skips config and Podman.                               |
 | `agentbox completions <SHELL>`          | Generate completions (bash, elvish, fish, powershell, zsh).                             |
@@ -428,7 +428,7 @@ Usage: agentbox config init [OPTIONS]
 Options:
       --config <PATH>     Path to an alternate config file [env: AGENTBOX_CONFIG=]
       --force             Overwrite an existing config file
-      --full              Include the fully commented example config
+      --minimal           Write a smaller starter config instead of the full template
   -v, --verbose...        Increase logging verbosity (repeat for more detail)
       --container <NAME>  Operate on a specific agentbox container instead of the current project
   -h, --help              Print help
@@ -459,7 +459,7 @@ Usage: agentbox config show [OPTIONS]
 
 Options:
       --config <PATH>     Path to an alternate config file [env: AGENTBOX_CONFIG=]
-      --full              Show the fully commented example config
+      --minimal           Show the smaller starter config instead of the full template
   -v, --verbose...        Increase logging verbosity (repeat for more detail)
       --container <NAME>  Operate on a specific agentbox container instead of the current project
   -h, --help              Print help
@@ -514,7 +514,7 @@ agents:
     command: gemini --resume
 ```
 
-`agentbox config init` writes a minimal file, `agentbox config init --full` writes the fully commented template with every setting and default mount, and `agentbox config show [--full]` prints either template to stdout without writing a file. Add `--force` to `config init` to overwrite an existing file.
+`agentbox config init` writes the full, commented template with every setting and default mount. `agentbox config init --minimal` writes a smaller starter file, and `agentbox config show [--minimal]` prints either template to stdout without writing a file. Add `--force` to `config init` to overwrite an existing file.
 
 ### Environment variables
 
